@@ -5,6 +5,7 @@
 #include <ios>
 #include <iostream>
 #include <string>
+#include <sys/_types/_pid_t.h>
 #include <sys/proc_info.h>
 #include <unordered_map>
 #include <vector>
@@ -49,24 +50,7 @@ std::string get_app_name(const std::string& path) {
         : path;
 }
 
-int main() {
-  std::cout << "Initiating..." << std::endl;
-  
-  int bytes = proc_listpids(PROC_ALL_PIDS, 0, nullptr, 0);
-  if (bytes <= 0) {
-    perror("proc_listpids");
-    return 1;
-  }
-
-  std::vector<pid_t> pids(bytes / sizeof(pid_t)); 
-  bytes = proc_listpids(PROC_ALL_PIDS, 0, pids.data(), bytes);
-  if (bytes <= 0) {
-    perror("proc_listpids");
-    return 1;
-  }
-
-  std::unordered_map<std::string, AppInfo> apps;
-
+void get_apps_info(std::unordered_map<std::string, AppInfo> &apps, std::vector<pid_t> pids) {
   for (pid_t pid : pids) {
     if (pid == 0)
       continue;
@@ -91,7 +75,9 @@ int main() {
     app.rss_bytes += taskinfo.pti_resident_size;
     app.process_count += 1;
   }
+}
 
+void show_table(std::unordered_map<std::string, AppInfo> &apps) {
   std::vector<AppInfo> app_list;
   app_list.reserve(apps.size());
 
@@ -123,6 +109,28 @@ int main() {
       << std::setw(10) << a.process_count
       << std::endl;           
   }
+}
+
+int main() {
+  std::cout << "Initiating..." << std::endl;
+  
+  int bytes = proc_listpids(PROC_ALL_PIDS, 0, nullptr, 0);
+  if (bytes <= 0) {
+    std::cout << "Error: cannot obtain PIDs bytes" << std::endl;
+    return 1;
+  }
+
+  std::vector<pid_t> pids(bytes / sizeof(pid_t)); 
+  bytes = proc_listpids(PROC_ALL_PIDS, 0, pids.data(), bytes);
+  if (bytes <= 0) {
+    std::cout << "Error: cannot obtain PID list" << std::endl;
+    return 1;
+  }
+
+  std::unordered_map<std::string, AppInfo> apps;
+  get_apps_info(apps, pids);
+
+  show_table(apps);
 
   return 0;
 }
